@@ -19,9 +19,32 @@ export class Orders {
 
   list() { return [...this.#items.values()]; }
 
+  // One page of orders, in the order they were added; a page past the end is empty.
+  page({ page, pageSize }) {
+    const start = (page - 1) * pageSize;
+    return this.list().slice(start, start + pageSize);
+  }
+
   total(id) {
     const o = this.get(id);
     if (!o) return null;
     return o.lines.reduce((sum, l) => sum + l.quantity * l.price, 0);
   }
+}
+
+export const DEFAULT_PAGE = 1;
+export const DEFAULT_PAGE_SIZE = 10;
+export const MAX_PAGE_SIZE = 100;
+
+// Reads page and pageSize from query parameters (strings or null when absent).
+// Throws with a message when a value is not a positive whole number or pageSize is above the maximum.
+export function parsePaging({ page = null, pageSize = null } = {}) {
+  const read = (name, raw, fallback) => {
+    if (raw === null) return fallback;
+    if (!/^\d+$/.test(raw) || Number(raw) < 1) throw new Error(`${name} must be a positive whole number`);
+    return Number(raw);
+  };
+  const result = { page: read('page', page, DEFAULT_PAGE), pageSize: read('pageSize', pageSize, DEFAULT_PAGE_SIZE) };
+  if (result.pageSize > MAX_PAGE_SIZE) throw new Error(`pageSize must be at most ${MAX_PAGE_SIZE}`);
+  return result;
 }
