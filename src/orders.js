@@ -1,13 +1,37 @@
+// The unit price of a line: unitPrice is the current name, price is kept for existing callers.
+export function lineUnitPrice(line) {
+  return line.unitPrice ?? line.price;
+}
+
+// Rounds a money amount to 2 decimals; adding EPSILON keeps values such as 0.1 + 0.2 from
+// leaving floating-point noise behind after rounding.
+export function roundMoney(amount) {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
 // The orders store: in memory, so the API runs with no database.
 export class Orders {
   #items = new Map();
   #next = 1;
 
-  add({ customer, lines }) {
-    if (!customer || typeof customer !== 'string') throw new Error('customer is required');
+  add({ customer, lines } = {}) {
+    if (customer !== undefined && customer !== null && (typeof customer !== 'string' || customer.length === 0)) {
+      throw new Error('customer must be a non-empty string');
+    }
     if (!Array.isArray(lines) || lines.length === 0) throw new Error('an order needs at least one line');
     for (const l of lines) {
-      if (!l.product || !(l.quantity > 0) || !(l.price >= 0)) throw new Error('each line needs a product, a quantity above 0 and a price');
+      if (l.product !== undefined && l.product !== null && (typeof l.product !== 'string' || l.product.length === 0)) {
+        throw new Error('a line product must be a non-empty string');
+      }
+      if (!(l.quantity > 0) || !(lineUnitPrice(l) >= 0)) throw new Error('each line needs a quantity above 0 and a price');
+      if (l.discount !== undefined) {
+        if (typeof l.discount !== 'number' || !Number.isFinite(l.discount) || l.discount < 0) {
+          throw new Error('a line discount must be a non-negative finite number');
+        }
+        if (l.discount > l.quantity * lineUnitPrice(l)) {
+          throw new Error('a line discount must not exceed the line amount');
+        }
+      }
     }
     const id = this.#next++;
     const order = { id, customer, lines, createdAt: new Date().toISOString() };
@@ -25,10 +49,12 @@ export class Orders {
     return this.list().slice(start, start + pageSize);
   }
 
+  // The order total: each line's quantity × unit price less its discount, rounded to 2 decimals.
   total(id) {
     const o = this.get(id);
     if (!o) return null;
-    return o.lines.reduce((sum, l) => sum + l.quantity * l.price, 0);
+    const sum = o.lines.reduce((acc, l) => acc + l.quantity * lineUnitPrice(l) - (l.discount ?? 0), 0);
+    return roundMoney(sum);
   }
 }
 

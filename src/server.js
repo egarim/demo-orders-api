@@ -25,7 +25,7 @@ export function createApp(orders = new Orders()) {
       let raw = '';
       for await (const chunk of req) raw += chunk;
       try { return send(res, 201, orders.add(JSON.parse(raw || '{}'))); }
-      catch (e) { return send(res, 400, { error: e.message }); }
+      catch (e) { return send(res, 400, { error: e.message, message: e.message }); }
     }
     send(res, 404, { error: 'not found' });
   });
